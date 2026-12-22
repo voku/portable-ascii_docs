@@ -64,7 +64,7 @@ use voku\\helper\\ASCII;
 
 // Normalize to restricted, non-problematic ASCII characters with a custom fallback
 echo ASCII::to_filename('שדгשדг.png');
-// Output: "shdgshdg.png"`
+// Output: "SHdgSHdg.png"`
   },
   normalize_msword: {
     title: "Normalize MS Word Text",
@@ -95,7 +95,8 @@ use voku\\helper\\ASCII;
 echo ASCII::remove_invisible_characters("Java\\0script");
 // Output: "Javascript"
 
-// Target Unicode control-format characters specifically with safety validation
+// Also Unicode control and format characters: a zero-width space (U+200B)
+// becomes a normal space, a zero-width non-joiner (U+200C) is removed
 $input = json_decode(
     '"Java\\u200Bscript\\u200C"',
     true,
@@ -108,7 +109,7 @@ if (!\\is_string($input)) {
 }
 
 echo ASCII::remove_invisible_characters($input, false, '', false);
-// Output: "Javascript"`
+// Output: "Java script"`
   }
 };
 
@@ -126,11 +127,21 @@ const API_REFERENCE: ApiReferenceRow[] = [
     purpose: "Converts non-ASCII input to ASCII using optional language-specific replacements.",
     parameters: [
       { name: "$str", type: "string", desc: "The input string to be transliterated." },
-      { name: "$language", type: "string", desc: "Target language context (e.g. 'de', 'fr', 'tr', 'ru')." },
+      { name: "$language", type: "string", desc: "Language code (e.g. 'de', 'fr', 'tr', 'ru'); ASCII::getAllLanguages() lists all." },
       { name: "$remove_unsupported_chars", type: "bool", desc: "If true, non-transliteratable chars are stripped." },
-      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to convert extra symbols like punctuation, currencies, etc." },
-      { name: "$use_transliterate", type: "bool", desc: "Option to force PHP's native Transliterator class if available." },
+      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to replace symbols with words too, e.g. '£' with ' pound '." },
+      { name: "$use_transliterate", type: "bool", desc: "Whether to use ASCII::to_transliterate() for characters without a replacement." },
       { name: "$replace_single_chars_only", type: "bool", desc: "Restrict rules to single characters only instead of multi-byte sequences." }
+    ]
+  },
+  {
+    name: "to_transliterate",
+    signature: "ASCII::to_transliterate(string $str, $unknown = '?', bool $strict = false): string",
+    purpose: "Converts any Unicode text to ASCII, also scripts without a language map (e.g. Chinese). The result does not depend on a language.",
+    parameters: [
+      { name: "$str", type: "string", desc: "The input string." },
+      { name: "$unknown", type: "string|null", desc: "Replacement for unknown characters (defaults to '?'). null keeps them." },
+      { name: "$strict", type: "bool", desc: "Use transliterator_transliterate() from ext-intl. Without ext-intl, the result is the same as with false." }
     ]
   },
   {
@@ -142,9 +153,9 @@ const API_REFERENCE: ApiReferenceRow[] = [
       { name: "$separator", type: "string", desc: "The punctuation glue character (defaults to '-')." },
       { name: "$language", type: "string", desc: "Language code for specific vowels and character sets." },
       { name: "$replacements", type: "array", desc: "Custom search-and-replace pairs." },
-      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to convert extra typographic symbols." },
+      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to replace symbols with words too, e.g. '£' with ' pound '." },
       { name: "$use_str_to_lower", type: "bool", desc: "Convert string to lowercase automatically." },
-      { name: "$use_transliterate", type: "bool", desc: "Option to force PHP's native Transliterator class." }
+      { name: "$use_transliterate", type: "bool", desc: "Whether to use ASCII::to_transliterate() for characters without a replacement." }
     ]
   },
   {
@@ -153,7 +164,7 @@ const API_REFERENCE: ApiReferenceRow[] = [
     purpose: "Creates a restricted ASCII filename candidate. Applications must still enforce platform-specific reserved names, allowed extensions, maximum length, collision handling, and storage-path policy.",
     parameters: [
       { name: "$str", type: "string", desc: "Input name or title." },
-      { name: "$use_transliterate", type: "bool", desc: "Whether to run standard transliterations first." },
+      { name: "$use_transliterate", type: "bool", desc: "Whether to use ASCII::to_transliterate() first. Otherwise, unsafe characters become the fallback character." },
       { name: "$fallback_char", type: "string", desc: "Character used to replace forbidden filesystem elements (defaults to '-')." }
     ]
   },
@@ -184,9 +195,9 @@ const API_REFERENCE: ApiReferenceRow[] = [
     purpose: "Removes null bytes and selected ASCII control characters by default. Pass $keep_basic_control_characters = false for broader Unicode control and format-character cleanup, and $url_encoded = true to process encoded control bytes such as %00.",
     parameters: [
       { name: "$str", type: "string", desc: "Input string." },
-      { name: "$url_encoded", type: "bool", desc: "If true, handles double-encoded url characters." },
+      { name: "$url_encoded", type: "bool", desc: "If true, also removes URL-encoded control characters, e.g. '%00'." },
       { name: "$replacement", type: "string", desc: "Alternative string to replace invisible characters with." },
-      { name: "$keep_basic_control_characters", type: "bool", desc: "If false, strips even basic formatting keys like tabs and newlines." }
+      { name: "$keep_basic_control_characters", type: "bool", desc: "If false, also normalizes whitespace and removes Unicode control and format characters. Tabs and newlines stay." }
     ]
   },
   {
@@ -205,9 +216,67 @@ const API_REFERENCE: ApiReferenceRow[] = [
       { name: "$str", type: "string", desc: "Input string containing non-standard or mixed spacing elements." },
       { name: "$keepNonBreakingSpace", type: "bool", desc: "Whether to keep non-breaking spaces untouched." },
       { name: "$keepBidiUnicodeControls", type: "bool", desc: "Whether to keep bidirectional text control characters." },
-      { name: "$normalize_control_characters", type: "bool", desc: "Whether to normalize other spacing control characters." }
+      { name: "$normalize_control_characters", type: "bool", desc: "Whether to convert line and paragraph separators to \"\\n\" and vertical tabs to \"\\t\"." }
+    ]
+  },
+  {
+    name: "getAllLanguages",
+    signature: "ASCII::getAllLanguages(): array",
+    purpose: "Returns all supported languages: name => language code, e.g. 'german_austrian' => 'de_at'.",
+    parameters: []
+  },
+  {
+    name: "charsArray",
+    signature: "ASCII::charsArray(bool $replace_extra_symbols = false): array",
+    purpose: "Returns the replacement maps of all languages: language code => (character => replacement).",
+    parameters: [
+      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to add replacements for symbols, e.g. '£' with ' pound '." }
+    ]
+  },
+  {
+    name: "charsArrayWithOneLanguage",
+    signature: "ASCII::charsArrayWithOneLanguage(string $language = 'en', bool $replace_extra_symbols = false, bool $asOrigReplaceArray = true): array",
+    purpose: "Returns the replacement map of one language.",
+    parameters: [
+      { name: "$language", type: "string", desc: "Language code, e.g. 'de', 'de_at' or 'ru'." },
+      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to add replacements for symbols, e.g. '£' with ' pound '." },
+      { name: "$asOrigReplaceArray", type: "bool", desc: "true returns the lists 'orig' and 'replace', false returns character => replacement." }
+    ]
+  },
+  {
+    name: "charsArrayWithSingleLanguageValues",
+    signature: "ASCII::charsArrayWithSingleLanguageValues(bool $replace_extra_symbols = false, bool $asOrigReplaceArray = true): array",
+    purpose: "Returns the replacements of all languages in one map.",
+    parameters: [
+      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to add replacements for symbols, e.g. '£' with ' pound '." },
+      { name: "$asOrigReplaceArray", type: "bool", desc: "true returns the lists 'orig' and 'replace', false returns character => replacement." }
+    ]
+  },
+  {
+    name: "charsArrayWithMultiLanguageValues",
+    signature: "ASCII::charsArrayWithMultiLanguageValues(bool $replace_extra_symbols = false): array",
+    purpose: "Returns the characters of all languages by their replacement, e.g. 'b' => ['β', 'б', ...].",
+    parameters: [
+      { name: "$replace_extra_symbols", type: "bool", desc: "Whether to add replacements for symbols, e.g. '£' with ' pound '." }
+    ]
+  },
+  {
+    name: "to_ascii_remap",
+    signature: "ASCII::to_ascii_remap(string $str1, string $str2): array",
+    purpose: "Special case: maps every character of two strings to one byte, so that byte functions like levenshtein() can compare them. The result is not readable text.",
+    parameters: [
+      { name: "$str1", type: "string", desc: "The first string." },
+      { name: "$str2", type: "string", desc: "The second string." }
     ]
   }
+];
+
+// from PERFORMANCE.md of voku/portable-ascii: "Different short strings"
+const PERFORMANCE = [
+  { label: "to_ascii(), French", before: 6350, after: 6198 },
+  { label: "to_ascii(), Russian", before: 98394, after: 33046 },
+  { label: "to_ascii(), Hindi", before: 73215, after: 41667 },
+  { label: "to_slugify(), English", before: 8184, after: 6846 }
 ];
 
 interface Token {
@@ -420,24 +489,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#fafbfc] text-slate-800 font-sans selection:bg-indigo-100 selection:text-indigo-900 antialiased">
       
-      {/* Document Metadata (React 19 native hoisting) */}
-      <title>voku/Stringy - PHP ASCII & String Utility Helper</title>
-      <meta name="description" content="A comprehensive, clean, and highly performant documentation hub for voku/Stringy — the industry-standard PHP ASCII & string normalization helper library." />
-      
-      {/* OpenGraph / Facebook */}
-      <meta property="og:type" content="website" />
-      <meta property="og:title" content="voku/Stringy - PHP ASCII & String Utility Helper" />
-      <meta property="og:description" content="A comprehensive, clean, and highly performant documentation hub for voku/Stringy — the industry-standard PHP ASCII & string normalization helper library." />
-      <meta property="og:url" content="https://github.com/voku/Stringy" />
-      <meta property="og:site_name" content="voku/Stringy" />
-      <meta property="og:image" content="https://opengraph.githubassets.com/1/voku/Stringy" />
-      
-      {/* Twitter */}
-      <meta name="twitter:card" content="summary_large_image" />
-      <meta name="twitter:title" content="voku/Stringy - PHP ASCII & String Utility Helper" />
-      <meta name="twitter:description" content="A comprehensive, clean, and highly performant documentation hub for voku/Stringy — the industry-standard PHP ASCII & string normalization helper library." />
-      <meta name="twitter:image" content="https://opengraph.githubassets.com/1/voku/Stringy" />
-
       {/* Decorative Grid Mesh */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#f1f5f9_1px,transparent_1px),linear-gradient(to_bottom,#f1f5f9_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_80%,transparent_100%)] pointer-events-none" />
 
@@ -620,7 +671,7 @@ export default function App() {
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
-              Convert multilingual input, generate clean URL slugs, normalize filenames into a restricted ASCII-friendly shape, and clean problematic UTF-8 input with a small dependency-free PHP library.
+              Convert multilingual input, generate clean URL slugs, normalize filenames into a restricted ASCII-friendly shape, and clean problematic UTF-8 input with a small PHP library that needs no PHP extension.
             </p>
 
             {/* COMMAND CONTAINER */}
@@ -653,7 +704,7 @@ export default function App() {
             <div className="grid grid-cols-2 gap-4 max-w-sm pt-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                <span>No runtime package dependencies</span>
+                <span>Only its own data package</span>
               </div>
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
@@ -742,7 +793,7 @@ echo ASCII::to_slugify('Fußgänger Altstadt', '-', 'de');
               </div>
               <h3 className="text-base font-bold text-slate-900">No Extension Lock-In</h3>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Some string conversion approaches depend on extensions like <code className="font-mono text-xs bg-slate-100 text-slate-850 px-1 rounded">mbstring</code>, <code className="font-mono text-xs bg-slate-100 text-slate-850 px-1 rounded">iconv</code>, or <code className="font-mono text-xs bg-slate-100 text-slate-850 px-1 rounded">intl</code>. Extension-dependent approaches can be unavailable on restricted hosts. Portable ASCII keeps the core runtime dependency-free and uses plain PHP by default.
+                Some string conversion approaches depend on extensions like <code className="font-mono text-xs bg-slate-100 text-slate-850 px-1 rounded">mbstring</code>, <code className="font-mono text-xs bg-slate-100 text-slate-850 px-1 rounded">iconv</code>, or <code className="font-mono text-xs bg-slate-100 text-slate-850 px-1 rounded">intl</code>. Extension-dependent approaches can be unavailable on restricted hosts. Portable ASCII needs none of them and uses plain PHP by default. Composer installs one more package, <a href="https://github.com/voku/portable-ascii-mapping-data" target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline">voku/portable-ascii-mapping-data</a>: only data, for <code className="font-mono text-xs bg-slate-100 text-slate-850 px-1 rounded">to_transliterate()</code>, and it <a href="https://github.com/voku/portable-ascii#leaving-out-the-transliteration-banks" target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline">can be left out</a>.
               </p>
             </div>
 
@@ -783,7 +834,7 @@ echo ASCII::to_slugify('Fußgänger Altstadt', '-', 'de');
             Common String Operations
           </h2>
           <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            A small, dependency-free library designed to run on plain PHP. Explore how each helper normalizes complex inputs predictably.
+            A small library designed to run on plain PHP. Explore how each helper normalizes complex inputs predictably.
           </p>
         </div>
 
@@ -1002,56 +1053,31 @@ echo ASCII::to_slugify('Fußgänger Altstadt', '-', 'de');
             {/* BAR PROGRESS CHARTS */}
             <div className="lg:col-span-6 bg-slate-950/60 backdrop-blur-sm p-6 rounded-xl border border-slate-800 space-y-4">
               <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider font-bold block">
-                Historical Benchmark Snapshot (Microseconds per Op)
+                Version 3.0 against 2.1.1 (CPU instructions per call)
               </span>
               <div className="text-[11px] text-slate-400 font-mono italic -mt-1 leading-tight">
-                Commit: a283373, PHP 8.3.30, Linux x86-64, median across sampled benchmark rounds (Run Date: 2026-04-17). Note: The benchmark is explicitly opt-in and skipped unless the corresponding environment variable is set.
+                Different short strings of 1 to 5 words, PHP 8.3 with OPcache, 2026-12-17. The bar shows 3.0 as a share of 2.1.1: shorter is faster.
               </div>
 
               <div className="space-y-4 font-mono text-xs pt-2">
-                <div>
-                  <div className="flex justify-between text-slate-300 mb-1">
-                    <span>ASCII <code className="text-indigo-400 font-bold font-mono">to_ascii()</code></span>
-                    <span className="text-emerald-400">0.074 µs/op</span>
+                {PERFORMANCE.map(({ label, before, after }) => (
+                  <div key={label}>
+                    <div className="flex justify-between text-slate-300 mb-1 gap-3">
+                      <span>{label}</span>
+                      <span className="text-emerald-400 whitespace-nowrap">
+                        {before.toLocaleString('en-US')} → {after.toLocaleString('en-US')} ({Math.round((after / before - 1) * 100)}%)
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div className="bg-emerald-400 h-full" style={{ width: `${(after / before) * 100}%` }} />
+                    </div>
                   </div>
-                  <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className="bg-emerald-400 h-full w-[8%]" />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-slate-300 mb-1">
-                    <span>German short <code className="text-indigo-400 font-bold font-mono">to_ascii()</code></span>
-                    <span className="text-indigo-400">0.579 µs/op</span>
-                  </div>
-                  <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className="bg-indigo-400 h-full w-[45%]" />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-slate-300 mb-1">
-                    <span>Latin short <code className="text-indigo-400 font-bold font-mono">to_ascii()</code></span>
-                    <span className="text-indigo-400">0.692 µs/op</span>
-                  </div>
-                  <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className="bg-indigo-400 h-full w-[55%]" />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-slate-300 mb-1">
-                    <span>Chinese long translit. via <code className="text-indigo-400 font-bold font-mono">to_ascii()</code></span>
-                    <span className="text-slate-400">11.166 µs/op</span>
-                  </div>
-                  <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className="bg-slate-600 h-full w-[90%]" />
-                  </div>
-                </div>
+                ))}
               </div>
 
               <p className="text-[10px] text-slate-500 leading-normal">
-                * Sourced from the checked-in historical performance report. Actual performance results depend on local hardware, operating system, container configuration, and PHP version.
+                * Text with one of the new word rules (e.g. Ukrainian <span className="font-mono">Київ</span>, Armenian, Burmese) costs more than in 2.1.1. All numbers, also these, are in the{' '}
+                <a href="https://github.com/voku/portable-ascii/blob/master/PERFORMANCE.md" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">performance report</a>.
               </p>
             </div>
           </div>
@@ -1105,7 +1131,7 @@ echo ASCII::to_slugify('Fußgänger Altstadt', '-', 'de');
                       className="px-5 pb-5 pt-1 bg-slate-50/50 border-t border-slate-100 space-y-3 text-xs"
                     >
                       <div>
-                        <span className="text-[10px] text-slate-400 font-bold tracking-wider block uppercase mb-1">Detailed Parameters:</span>
+                        <span className="text-[10px] text-slate-400 font-bold tracking-wider block uppercase mb-1">{api.parameters.length > 0 ? 'Detailed Parameters:' : 'No parameters'}</span>
                         <div className="space-y-2 pl-2">
                           {api.parameters.map((p, pidx) => (
                             <div key={pidx} className="text-[11.5px] text-slate-600 leading-relaxed font-mono">
@@ -1227,7 +1253,7 @@ echo $slug->value;
           <div className="flex items-center justify-center space-x-6 text-xs font-semibold text-slate-300">
             <a href="https://github.com/voku/portable-ascii" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">GitHub</a>
             <a href="https://github.com/voku/portable-ascii/issues" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Issues</a>
-            <a href="https://github.com/voku/portable-ascii/blob/master/LICENSE" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">MIT License</a>
+            <a href="https://github.com/voku/portable-ascii/blob/master/LICENSE.txt" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">MIT License</a>
             <a href="https://packagist.org/packages/voku/portable-ascii" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Packagist</a>
           </div>
 
