@@ -164,8 +164,8 @@ const API_REFERENCE: ApiReferenceRow[] = [
     purpose: "Creates a restricted ASCII filename candidate. Applications must still enforce platform-specific reserved names, allowed extensions, maximum length, collision handling, and storage-path policy.",
     parameters: [
       { name: "$str", type: "string", desc: "Input name or title." },
-      { name: "$use_transliterate", type: "bool", desc: "Whether to use ASCII::to_transliterate() first. Otherwise, unsafe characters become the fallback character." },
-      { name: "$fallback_char", type: "string", desc: "Character used to replace forbidden filesystem elements (defaults to '-')." }
+      { name: "$use_transliterate", type: "bool", desc: "Whether to use ASCII::to_transliterate() first. Otherwise, characters outside of ASCII are removed. Forbidden characters such as '/' are removed in both cases." },
+      { name: "$fallback_char", type: "string", desc: "Replaces whitespace and, with $use_transliterate, characters that have no ASCII form (defaults to '-')." }
     ]
   },
   {
