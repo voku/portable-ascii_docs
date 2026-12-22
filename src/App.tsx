@@ -165,7 +165,7 @@ const API_REFERENCE: ApiReferenceRow[] = [
     parameters: [
       { name: "$str", type: "string", desc: "Input name or title." },
       { name: "$use_transliterate", type: "bool", desc: "Whether to use ASCII::to_transliterate() first. Otherwise, characters outside of ASCII are removed. Forbidden characters such as '/' are removed in both cases." },
-      { name: "$fallback_char", type: "string", desc: "Replaces whitespace and, with $use_transliterate, characters that have no ASCII form (defaults to '-')." }
+      { name: "$fallback_char", type: "string", desc: "Replaces whitespace and, with $use_transliterate, characters that have no ASCII form (defaults to '-'). It is also allowed in the name, so do not use a forbidden character such as '/'." }
     ]
   },
   {
