@@ -427,7 +427,7 @@ export default function App() {
   const shouldReduceMotion = useReducedMotion();
   const initialAnimation = shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 };
   const animateAnimation = shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 };
-  const transitionAnimation = shouldReduceMotion ? { duration: 0.05 } : { duration: 0.2, ease: "easeOut" };
+  const transitionAnimation = shouldReduceMotion ? { duration: 0.05 } : { duration: 0.2, ease: "easeOut" as const };
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>('to_ascii');
